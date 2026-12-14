@@ -1,8 +1,8 @@
-const CACHE = "motasem-live-v3";
+const CACHE = "motasem-live-v4";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./app.js", "./config.js",
   "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png",
-  "./icons/apple-touch-icon.png", "./icons/icon.svg"
+  "./icons/apple-touch-icon.png", "./icons/logo-original.png"
 ];
 self.addEventListener("install", (event) => {
   event.waitUntil(

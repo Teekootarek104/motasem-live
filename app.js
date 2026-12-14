@@ -173,9 +173,39 @@ function totals(){
   const adSpend = state.ads.reduce((a,x)=>a+Number(x.spend||0),0);
   return {revenue,expenses,adSpend,profit:revenue-expenses-adSpend};
 }
+
+const ui={filters:{},bookingMode:"calendar",calendarCursor:new Date(),selectedDate:today(),reportPeriod:"month"};
+const dateOf=r=>r.booking_date||r.requested_date||r.entry_date||r.publish_date||r.due_date||r.follow_up||r.closing_date||r.schedule_date||String(r.created_at||"").slice(0,10);
+const fmtDate=d=>d?new Date(d+"T12:00:00").toLocaleDateString("ar-EG",{weekday:"short",day:"numeric",month:"short"}):"بدون تاريخ";
+const waLink=phone=>phone?`https://wa.me/2${String(phone).replace(/\D/g,"").replace(/^2/,"")}`:"";
+function download(name,content,type="text/plain;charset=utf-8"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);}
+function csvOf(rows){if(!rows.length)return"";const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))];const cell=v=>`"${String(v??"").replace(/"/g,'""')}"`;return [keys.join(","),...rows.map(r=>keys.map(k=>cell(r[k])).join(","))].join("\n");}
+function exportBackup(){download(`motasem-backup-${today()}.json`,JSON.stringify({exported_at:new Date().toISOString(),baseline,catalog,branches,...state},null,2),"application/json;charset=utf-8");toast("تم تنزيل النسخة الاحتياطية");}
+function printDoc(title,body){const w=window.open("","_blank");if(!w)return toast("اسمح بالنوافذ المنبثقة للطباعة");w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:system-ui,Tahoma;padding:28px;color:#0B2A22}header{display:flex;align-items:center;gap:16px;border-bottom:3px solid #C8863F;padding-bottom:14px}img{width:82px;height:82px;border-radius:16px}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #ddd;padding:10px;text-align:right}th{background:#eaf3ee}.total{font-size:1.25rem;font-weight:900;color:#0B2A22}@media print{button{display:none}}</style></head><body><header><img src="${location.origin}${location.pathname.replace(/[^/]*$/,"")}icons/logo-original.png"><div><h1>معتصم</h1><p>شكلك يرجع، من غير ما حد يلاحظ</p></div></header><h2>${esc(title)}</h2>${body}<p>طُبع في ${new Date().toLocaleString("ar-EG")}</p><script>onload=()=>print()<\/script></body></html>`);w.document.close();}
+function printInvoice(x){printDoc(`فاتورة ${x.invoice_no||""}`,`<table><tr><th>العميل</th><td>${esc(x.client_name||"")}</td><th>الموبايل</th><td>${esc(x.phone||"")}</td></tr><tr><th>الخدمة</th><td>${esc(x.service||"")}</td><th>الفرع</th><td>${esc(branchName(x.branch))}</td></tr><tr><th>قبل الخصم</th><td>${money(x.subtotal)}</td><th>الخصم</th><td>${money(x.discount)}</td></tr><tr><th>الإجمالي</th><td class="total">${money(x.total)}</td><th>المدفوع / المتبقي</th><td>${money(x.paid)} / ${money(Number(x.total||0)-Number(x.paid||0))}</td></tr><tr><th>الدفع</th><td>${esc(x.payment_method||"")}</td><th>الحالة</th><td>${esc(x.status||"")}</td></tr></table>${x.notes?`<p>${esc(x.notes)}</p>`:""}`);}
+async function saveRow(table,row,patch,msg="تم التحديث"){try{if(demo){Object.assign(row,patch);saveLocal();}else{const {error}=await supabase.from(table).update(patch).eq("id",row.id);if(error)throw error;await loadRemote();}toast(msg);render();}catch(e){toast(e.message||"تعذر التحديث");}}
+const emptyGuide={
+ clients:["ابدأ بتسجيل أول استفسار","سجل الاسم والخدمة والمصدر وموعد المتابعة حتى لا تضيع أي محادثة."],
+ bookings:["لا حجوزات في هذا العرض","أنشئ حجزًا من الكتالوج أو اضغط يومًا في التقويم."],
+ booking_requests:["لا طلبات حجز","سجل الطلب هنا ثم حوّله لحجز مؤكد بضغطة واحدة."],
+ ads:["لا حملات مسجلة","عند بدء أي إعلان سجل الصرف والمحادثات والحجوزات لقياس النتيجة."],
+ finance:["لا قيود مالية","سجل الإيراد والمصروف يوميًا ليظهر الصافي الحقيقي."],
+ content:["لا محتوى مخطط","ابدأ بفكرة واحدة وحدد الهوك وموعد التصوير والنشر."],
+ inventory:["المخزون فارغ","أضف الأصناف وحد التنبيه لتظهر إعادة الطلب تلقائيًا."],
+ staff:["بيانات الموظفين لم تُدخل بعد","أضف الاسم والفرع والدور، ثم اربط الحجوزات والجداول به."],
+ reminders:["لا تذكيرات مفتوحة","أنشئ متابعة أو راجع المتابعات المولدة من العملاء والحجوزات."],
+ brand_records:["لا سجلات براند","سجل المستندات والعروض والشكاوى والأهداف وتواريخ الانتهاء."],
+ automation_rules:["لا قواعد أتمتة","أنشئ قاعدة داخلية، وn8n يظل محاكاة حتى قرار الربط."],
+ client_photos:["لا صور مسجلة","أضف رابط الصورة وحالة موافقة العميل قبل أي نشر."],
+ invoices:["لا فواتير","ابدأ بيعًا سريعًا من الكتالوج وسيتم ملء الخدمة والسعر."],
+ shift_closings:["لا إقفالات وردية","اقفل الوردية بمقارنة المعدود بالمتوقع."],
+ reorder_requests:["لا طلبات إعادة طلب","ستظهر هنا الأصناف الناقصة أو أنشئ طلبًا يدويًا."],
+ staff_schedules:["لا جداول","أضف ورديات الموظفين وسيتم كشف التعارض."]};
+function guidedEmpty(table){const [t,n]=emptyGuide[table]||["لا سجلات بعد","ابدأ بإضافة أول سجل."];return `<div class="empty guided"><div class="empty-icon">✦</div><h3>${t}</h3><p>${n}</p><button class="primary" data-add="${table}">＋ إضافة الآن</button></div>`;}
+
 function render(){
   setHeader();
-  const views={dashboard,clients:()=>records("clients"),booking_requests:()=>records("booking_requests"),bookings:()=>records("bookings"),catalog:catalogView,branches:branchView,
+  const views={dashboard,clients:()=>records("clients"),booking_requests:()=>records("booking_requests"),bookings:bookingsView,catalog:catalogView,branches:branchView,
     ads:()=>records("ads"),finance,operations,content:contentView,inventory:inventoryView,
     staff:staffView,photos:()=>records("client_photos"),reminders:remindersView,reports,brand:()=>records("brand_records"),automation,setup,help,settings,more};
   (views[current]||dashboard)();
@@ -183,35 +213,42 @@ function render(){
 function hero(title,text){ return `<section class="hero"><h3>${title}</h3><p>${text}</p></section>`; }
 function metric(label,value,note=""){ return `<article class="card"><div class="metric-label">${label}</div><div class="metric">${value}</div><p class="muted">${note}</p></article>`; }
 function dashboard(){
-  const t=totals(), todayBookings=state.bookings.filter(x=>x.booking_date===today()).length;
-  const followups=state.clients.filter(x=>x.follow_up && x.follow_up<=today() && !["حجز","تمت الخدمة"].includes(x.status)).length;
-  const low=state.inventory.filter(x=>Number(x.quantity||0)<=Number(x.alert_at||0)).length;
-  $("#content").innerHTML = hero("لوحة اليوم","كل التشغيل في مكان واحد: العملاء والحجوزات والإعلانات والربح والمحتوى.")
-   + `<div class="grid cards">
-      ${metric("مشاهدات الأساس",baseline.views.toLocaleString("ar-EG"),baseline.label)}
-      ${metric("محادثات الأساس",baseline.conversations.toLocaleString("ar-EG"),baseline.label)}
-      ${metric("حجوزات اليوم",todayBookings,"من البيانات المدخلة فعليًا")}
-      ${metric("متابعات مستحقة",followups,"عملاء يحتاجون ردًا أو متابعة")}
-      ${metric("الإيراد المسجل",money(t.revenue),"حجوزات منجزة وإيرادات أخرى")}
-      ${metric("صرف الإعلانات",money(t.adSpend),"من الحملات المدخلة")}
-      ${metric("الصافي التقديري",money(t.profit),"بعد المصروفات والإعلانات المدخلة")}
-      ${metric("تنبيهات مخزون",low,"أصناف عند حد التنبيه أو أقل")}
-    </div>
-    <div class="grid two" style="margin-top:14px">
-      <article class="card"><h3>إدخال سريع</h3><p class="muted">ابدأ من أكثر خطوتين تتكرران كل يوم.</p>
-      <button class="primary" data-add="clients">عميل جديد</button> <button class="ghost" data-add="bookings">حجز جديد</button></article>
-      <article class="card"><h3>أهم 3 قرارات اليوم</h3><ol>${decisions().map(x=>`<li>${esc(x)}</li>`).join("")}</ol></article>
-      <article class="card"><h3>حالة الربط</h3><p>${demo?"وضع تجريبي محلي. املأ config.js وشغّل schema.sql للربط الحي.":"مرتبط بـ Supabase، والبيانات محفوظة في قاعدة البيانات."}</p></article>
-    </div>
-    <article class="card alerts-card"><h3>🔔 تنبيهات اليوم</h3>${todayAlerts().length?`<div class="list">${todayAlerts().map(a=>`<button class="row alert-row" data-go="${a.go}"><div><h4>${esc(a.title)}</h4><p>${esc(a.note)}</p></div><span class="tag">${esc(a.tag)}</span></button>`).join("")}</div>`:'<p class="muted">لا تنبيهات مستحقة اليوم من البيانات المدخلة.</p>'}</article>
-    <div class="quick-grid" style="margin-top:14px">
-      <button class="card" data-add="clients">👥<strong>عميل جديد</strong></button>
-      <button class="card" data-add="bookings">📅<strong>حجز جديد</strong></button>
-      <button class="card" data-add="invoices">🧾<strong>بيع / فاتورة</strong></button>
-      <button class="card" data-go="reports">📊<strong>تقارير اليوم</strong></button>
-    </div>`;
-  bindAdds();
-  $$("[data-go]").forEach(b=>b.onclick=()=>navigate(b.dataset.go));
+  const t=totals(), td=today();
+  const todays=state.bookings.filter(x=>x.booking_date===td).sort((a,b)=>String(a.booking_time||"").localeCompare(String(b.booking_time||"")));
+  const followups=state.clients.filter(x=>x.follow_up&&x.follow_up<=td&&!["حجز","تمت الخدمة"].includes(x.status));
+  const openRequests=state.booking_requests.filter(x=>!["تحول لحجز","ملغي"].includes(x.status));
+  const unpaid=state.bookings.filter(x=>x.status!=="ملغي"&&Number(x.amount||0)>Number(x.paid||0));
+  const alerts=todayAlerts();
+  $("#content").innerHTML=`
+  <section class="exec-hero"><div><p class="eyebrow light">${new Date().toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</p>
+  <h3>صباح التشغيل يا طارق</h3><p>${todays.length} حجز اليوم • ${followups.length} متابعة مستحقة • ${openRequests.length} طلب حجز مفتوح</p></div>
+  <div class="hero-actions"><button class="gold-btn" data-add="bookings">＋ حجز</button><button class="outline-light" data-add="clients">＋ عميل</button><button class="outline-light" data-add="invoices">بيع سريع</button></div></section>
+  <div class="grid cards kpi-grid">
+    ${metric("حجوزات اليوم",todays.length,`${todays.filter(x=>x.status==="تمت الخدمة").length} منجزة`)}
+    ${metric("متابعات مستحقة",followups.length,"رد اليوم قبل ما تبرد")}
+    ${metric("مبالغ متبقية",money(unpaid.reduce((a,x)=>a+Number(x.amount||0)-Number(x.paid||0),0)),`${unpaid.length} حجز غير مكتمل الدفع`)}
+    ${metric("الصافي المسجل",money(t.profit),`إيراد ${money(t.revenue)} • إعلان ${money(t.adSpend)}`)}
+  </div>
+  <div class="grid two dashboard-grid">
+    <article class="card"><div class="card-head"><h3>📅 جدول اليوم</h3><button class="ghost small" data-go="bookings">التقويم</button></div>
+      ${todays.length?`<div class="timeline">${todays.slice(0,7).map(x=>`<button class="timeline-row" data-go="bookings"><time>${esc(x.booking_time||"—")}</time><span><strong>${esc(x.client_name)}</strong><small>${esc(x.service||"")} • ${esc(branchName(x.branch))}</small></span><em>${esc(x.status||"مؤكد")}</em></button>`).join("")}</div>`:`<div class="mini-empty">لا حجوزات اليوم.<button class="primary small" data-add="bookings">إضافة حجز</button></div>`}
+    </article>
+    <article class="card"><div class="card-head"><h3>🎯 أهم 3 قرارات</h3><button class="ghost small" data-go="reports">التقارير</button></div><ol class="decision-list">${decisions().map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
+      <div class="funnel"><span>محادثات الأساس <b>${baseline.conversations.toLocaleString("ar-EG")}</b></span><span>عملاء مسجلون <b>${state.clients.length}</b></span><span>حجوزات <b>${state.bookings.length}</b></span><span>منجزة <b>${state.bookings.filter(x=>x.status==="تمت الخدمة").length}</b></span></div>
+    </article>
+  </div>
+  <article class="card alerts-card"><div class="card-head"><h3>🔔 يحتاج انتباهك</h3><span class="tag">${alerts.length} تنبيه</span></div>
+  ${alerts.length?`<div class="list">${alerts.slice(0,8).map(a=>`<button class="row alert-row" data-go="${a.go}"><div><h4>${esc(a.title)}</h4><p>${esc(a.note)}</p></div><span class="tag">${esc(a.tag)}</span></button>`).join("")}</div>`:'<p class="muted">لا تنبيهات مستحقة من البيانات المدخلة.</p>'}</article>
+  <div class="quick-grid action-grid">
+    <button class="card" data-add="clients">👥<strong>عميل</strong><small>استفسار جديد</small></button>
+    <button class="card" data-add="booking_requests">📝<strong>طلب حجز</strong><small>قبل التأكيد</small></button>
+    <button class="card" data-go="catalog">💈<strong>الكتالوج</strong><small>بيع وحجز بالسعر</small></button>
+    <button class="card" data-go="operations">🧾<strong>نقطة البيع</strong><small>فاتورة وإقفال</small></button>
+    <button class="card" data-go="content">🎬<strong>المحتوى</strong><small>خطة ونشر</small></button>
+    <button class="card" data-go="reports">📊<strong>التقارير</strong><small>طباعة وتصدير</small></button>
+  </div>
+  <p class="baseline-note">خط الأساس قبل النظام: ${baseline.views.toLocaleString("ar-EG")} مشاهدة و${baseline.conversations.toLocaleString("ar-EG")} محادثة في 30 يومًا.</p>`;
+  bindAdds(); $$("[data-go]").forEach(b=>b.onclick=()=>navigate(b.dataset.go));
 }
 function todayAlerts(){
   const out=[], t=today();
@@ -246,27 +283,80 @@ function summaryFor(table,row){
   if(table==="automation_rules") return [row.name,`${row.trigger_event||""} ← ${row.action_type||""} • مفعلة: ${row.active||"نعم"}`,""];
   return [row.name||row.title||row.client_name||"سجل","",""];
 }
-function records(table){
-  if(table==="finance" && !canFinance()){ $("#content").innerHTML=hero("المالية والربح","هذه الشاشة للمالك والمدير فقط.")+`<div class="empty">صلاحيتك الحالية لا تسمح بعرض المالية.</div>`; return; }
-  const label=(sections.find(s=>s[0]===table)||[])[2]||table;
-  $("#content").innerHTML = hero(label,"سجلات فعلية فقط، وتبدأ فارغة حتى يتم إدخال الشغل الحقيقي.")
-   + `<div class="toolbar"><input id="search" type="search" placeholder="ابحث هنا"><button class="primary" data-add="${table}">إضافة</button></div><div id="recordList" class="list"></div>`;
+function rowActions(table,row){
+  const phone=row.phone||"";
+  let extra="";
+  if(phone) extra+=`<a class="ghost small action-link" href="tel:${esc(phone)}">اتصال</a><a class="ghost small action-link" target="_blank" rel="noopener" href="${waLink(phone)}">واتساب</a>`;
+  if(table==="clients") extra+=`<button class="ghost small" data-client-booking="${row.id}">حجز له</button>`;
+  if(table==="booking_requests"&&row.status!=="تحول لحجز") extra+=`<button class="primary small" data-convert-request="${row.id}">تحويل لحجز</button>`;
+  if(table==="bookings"&&row.status!=="تمت الخدمة") extra+=`<button class="ghost small" data-complete-booking="${row.id}">تمت الخدمة</button>`;
+  if(table==="invoices") extra+=`<button class="ghost small" data-print-invoice="${row.id}">طباعة</button>`;
+  if(table==="reminders"&&row.status==="مفتوح") extra+=`<button class="ghost small" data-done-reminder="${row.id}">تم</button>`;
+  if(table==="client_photos"&&row.photo_url) extra+=`<a class="ghost small action-link" target="_blank" rel="noopener" href="${esc(row.photo_url)}">فتح الصورة</a>`;
+  return extra;
+}
+function records(table,opts={}){
+  if(table==="finance"&&!canFinance()){$("#content").innerHTML=hero("المالية والربح","هذه الشاشة للمالك والمدير فقط.")+`<div class="empty guided"><h3>صلاحية محدودة</h3><p>اطلب من المالك أو المدير مراجعة المالية.</p></div>`;return;}
+  const label=opts.label||(sections.find(x=>x[0]===table)||[])[2]||table;
+  const rowsAll=state[table]||[];
+  const statuses=[...new Set(rowsAll.map(r=>r.status).filter(Boolean))];
+  const hasBranch=rowsAll.some(r=>r.branch)||fields[table].some(f=>f[0]==="branch");
+  ui.filters[table]={q:"",status:"",branch:"",period:"all",sort:"new",...(ui.filters[table]||{})};
+  const f=ui.filters[table];
+  $("#content").innerHTML=(opts.before||"")+(opts.noHero?"":hero(label,opts.subtitle||"بحث وفلاتر وإجراءات مباشرة، والبيانات الفعلية فقط."))
+   +`<section class="workbar"><div class="workbar-main"><strong id="recordCount"></strong><span>${rowsAll.length} سجل إجمالًا</span></div>
+     <div class="workbar-actions"><button class="ghost" id="exportRows">تصدير CSV</button><button class="primary" data-add="${table}">＋ إضافة</button></div>
+     <div class="filter-grid"><input id="search" type="search" placeholder="ابحث بالاسم أو الخدمة أو الرقم…" value="${esc(f.q)}">
+     ${statuses.length?`<select id="statusFilter"><option value="">كل الحالات</option>${statuses.map(x=>`<option ${f.status===x?"selected":""}>${esc(x)}</option>`).join("")}</select>`:""}
+     ${hasBranch?`<select id="branchFilter"><option value="">كل الفروع</option>${branches.map(b=>`<option value="${b.id}" ${f.branch===b.id?"selected":""}>${b.name}</option>`).join("")}</select>`:""}
+     <select id="periodFilter"><option value="all">كل التواريخ</option><option value="today">اليوم</option><option value="week">آخر 7 أيام</option><option value="month">آخر 30 يومًا</option><option value="upcoming">القادم</option></select>
+     <select id="sortFilter"><option value="new">الأحدث</option><option value="old">الأقدم</option><option value="date">حسب الموعد</option><option value="amount">الأعلى مبلغًا</option></select></div></section>
+   <div id="recordList" class="list"></div>`;
+  $("#periodFilter").value=f.period; $("#sortFilter").value=f.sort;
+  let visible=[];
+  const inPeriod=r=>{const d=dateOf(r);if(f.period==="all")return true;if(!d)return false;const diff=(new Date(today())-new Date(d))/864e5;return f.period==="today"?d===today():f.period==="week"?diff>=0&&diff<7:f.period==="month"?diff>=0&&diff<30:d>=today();};
   const draw=()=>{
-    const q=$("#search").value.trim().toLowerCase();
-    const rows=state[table].filter(r=>JSON.stringify(r).toLowerCase().includes(q));
-    $("#recordList").innerHTML=rows.length?rows.map(row=>{
-      const [title,sub,side]=summaryFor(table,row);
-      return `<article class="row"><div><h4>${esc(title)}</h4><p>${esc(sub)}</p>${row.notes?`<p>${esc(row.notes)}</p>`:""}</div>
-      <div><div class="price">${esc(side)}</div><div class="row-actions">
-      ${canWrite()?`<button class="ghost small" data-edit="${row.id}">تعديل</button>`:""}
-      ${canDelete()?`<button class="ghost small danger" data-delete="${row.id}">حذف</button>`:""}
-      </div></div></article>`;
-    }).join(""):`<div class="empty">لا توجد سجلات بعد.<br><button class="primary" data-add="${table}" style="margin-top:12px">إضافة أول سجل</button></div>`;
+    f.q=$("#search").value.trim().toLowerCase(); f.status=$("#statusFilter")?.value||""; f.branch=$("#branchFilter")?.value||""; f.period=$("#periodFilter").value; f.sort=$("#sortFilter").value;
+    visible=rowsAll.filter(r=>(!f.q||JSON.stringify(r).toLowerCase().includes(f.q))&&(!f.status||r.status===f.status)&&(!f.branch||r.branch===f.branch)&&inPeriod(r));
+    visible.sort((a,b)=>f.sort==="old"?String(a.created_at||"").localeCompare(String(b.created_at||"")):f.sort==="date"?String(dateOf(a)).localeCompare(String(dateOf(b))):f.sort==="amount"?Number(b.amount||b.total||b.spend||0)-Number(a.amount||a.total||a.spend||0):String(b.created_at||dateOf(b)).localeCompare(String(a.created_at||dateOf(a))));
+    $("#recordCount").textContent=`عرض ${visible.length}`;
+    $("#recordList").innerHTML=visible.length?visible.map(row=>{const [title,sub,side]=summaryFor(table,row);return `<article class="row record-card"><div class="record-main"><div class="record-title"><h4>${esc(title||"سجل")}</h4>${row.status?`<span class="status-pill">${esc(row.status)}</span>`:""}</div><p>${esc(sub)}</p>${row.notes?`<p class="note-line">${esc(row.notes)}</p>`:""}<small>${fmtDate(dateOf(row))}</small></div>
+      <div class="record-side"><div class="price">${esc(side)}</div><div class="row-actions">${rowActions(table,row)}
+      ${canWrite()?`<button class="ghost small" data-edit="${row.id}">تعديل</button>`:""}${canDelete()?`<button class="ghost small danger" data-delete="${row.id}">حذف</button>`:""}</div></div></article>`;}).join("")
+      :(rowsAll.length?`<div class="empty guided"><h3>لا نتائج بهذه الفلاتر</h3><p>جرّب توسيع الفترة أو مسح البحث.</p><button class="ghost" id="clearFilters">مسح الفلاتر</button></div>`:guidedEmpty(table));
     bindAdds();
-    $$("[data-edit]").forEach(b=>b.onclick=()=>openRecord(table,state[table].find(x=>x.id===b.dataset.edit)));
+    const clear=$("#clearFilters"); if(clear)clear.onclick=()=>{ui.filters[table]={q:"",status:"",branch:"",period:"all",sort:"new"};records(table,opts);};
+    $$("[data-edit]").forEach(b=>b.onclick=()=>openRecord(table,rowsAll.find(x=>x.id===b.dataset.edit)));
     $$("[data-delete]").forEach(b=>b.onclick=()=>deleteRecord(table,b.dataset.delete));
+    $$("[data-client-booking]").forEach(b=>b.onclick=()=>{const r=rowsAll.find(x=>x.id===b.dataset.clientBooking);openRecord("bookings",null,{client_name:r.name,phone:r.phone,service:r.service,branch:r.branch});});
+    $$("[data-convert-request]").forEach(b=>b.onclick=()=>{const r=rowsAll.find(x=>x.id===b.dataset.convertRequest);openRecord("bookings",null,{client_name:r.client_name,phone:r.phone,service:r.service,branch:r.branch,booking_date:r.requested_date,booking_time:r.requested_time,paid:r.deposit,status:"مؤكد",notes:r.notes});});
+    $$("[data-complete-booking]").forEach(b=>b.onclick=()=>{const r=rowsAll.find(x=>x.id===b.dataset.completeBooking);saveRow(table,r,{status:"تمت الخدمة",paid:Number(r.amount||r.paid||0)},"تم إنجاز الحجز وتسجيل المدفوع");});
+    $$("[data-print-invoice]").forEach(b=>b.onclick=()=>printInvoice(rowsAll.find(x=>x.id===b.dataset.printInvoice)));
+    $$("[data-done-reminder]").forEach(b=>b.onclick=()=>saveRow(table,rowsAll.find(x=>x.id===b.dataset.doneReminder),{status:"تم"},"تم إغلاق التذكير"));
   };
-  $("#search").oninput=draw; bindAdds(); draw();
+  ["search","statusFilter","branchFilter","periodFilter","sortFilter"].forEach(id=>{const el=document.getElementById(id);if(el)el.oninput=draw;});
+  $("#exportRows").onclick=()=>{if(!visible.length)return toast("لا سجلات للتصدير");download(`motasem-${table}-${today()}.csv`,csvOf(visible),"text/csv;charset=utf-8");};
+  bindAdds(); draw();
+}
+function bookingsView(){
+  const cursor=ui.calendarCursor, y=cursor.getFullYear(), m=cursor.getMonth();
+  const first=new Date(y,m,1), startDay=(first.getDay()+6)%7, days=new Date(y,m+1,0).getDate();
+  const byDate={}; state.bookings.forEach(b=>{(byDate[b.booking_date]??=[]).push(b);});
+  const cells=[...Array(startDay).fill(null),...Array.from({length:days},(_,i)=>i+1)];
+  const selected=(byDate[ui.selectedDate]||[]).sort((a,b)=>String(a.booking_time||"").localeCompare(String(b.booking_time||"")));
+  $("#content").innerHTML=hero("تقويم الحجوزات","اضغط أي يوم لعرض مواعيده أو إضافة حجز فيه، وبدّل للقائمة للفلاتر والتصدير.")
+   +`<div class="segmented"><button class="active">📅 تقويم</button><button id="bookingListMode">☰ قائمة وفلاتر</button><button class="primary" data-add="bookings">＋ حجز</button></div>
+   <section class="card calendar-card"><div class="calendar-head"><button class="icon-btn" id="prevMonth" aria-label="الشهر السابق">›</button><h3>${cursor.toLocaleDateString("ar-EG",{month:"long",year:"numeric"})}</h3><button class="icon-btn" id="nextMonth" aria-label="الشهر التالي">‹</button></div>
+   <div class="calendar-week">${["الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","الأحد"].map(d=>`<span>${d}</span>`).join("")}</div>
+   <div class="calendar-grid">${cells.map(d=>{if(!d)return"<span></span>";const iso=`${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;const list=byDate[iso]||[];return `<button class="calendar-day ${iso===today()?"today":""} ${iso===ui.selectedDate?"selected":""}" data-date="${iso}"><b>${d}</b>${list.length?`<small>${list.length} حجز</small><i>${list.slice(0,2).map(x=>esc(x.booking_time||x.client_name||"")).join(" • ")}</i>`:""}</button>`;}).join("")}</div></section>
+   <section class="card day-panel"><div class="card-head"><h3>${fmtDate(ui.selectedDate)} — ${selected.length} حجز</h3><button class="primary small" id="addSelectedDay">＋ حجز في اليوم</button></div>
+   ${selected.length?`<div class="timeline">${selected.map(x=>`<article class="timeline-row static"><time>${esc(x.booking_time||"—")}</time><span><strong>${esc(x.client_name)}</strong><small>${esc(x.service||"")} • ${esc(branchName(x.branch))} • ${money(x.paid)} / ${money(x.amount)}</small></span><em>${esc(x.status||"مؤكد")}</em></article>`).join("")}</div>`:'<p class="muted">لا حجوزات في هذا اليوم.</p>'}</section>`;
+  bindAdds();
+  $("#bookingListMode").onclick=()=>{ui.bookingMode="list";records("bookings",{label:"الحجوزات",subtitle:"قائمة قابلة للبحث والفلترة والتصدير."});};
+  $("#prevMonth").onclick=()=>{ui.calendarCursor=new Date(y,m-1,1);bookingsView();};
+  $("#nextMonth").onclick=()=>{ui.calendarCursor=new Date(y,m+1,1);bookingsView();};
+  $$("[data-date]").forEach(b=>b.onclick=()=>{ui.selectedDate=b.dataset.date;bookingsView();});
+  $("#addSelectedDay").onclick=()=>openRecord("bookings",null,{booking_date:ui.selectedDate});
 }
 function catalogView(){
   const cats=[...new Set(catalog.map(x=>x.category))];
@@ -279,47 +369,57 @@ function catalogView(){
     const q=$("#catSearch").value.trim().toLowerCase(), cat=$("#catFilter").value, br=$("#branchFilter").value;
     const rows=catalog.filter(x=>(!cat||x.category===cat)&&(!br||x.branch===br||x.branch==="all")&&JSON.stringify(x).toLowerCase().includes(q));
     $("#catCount").textContent=`عرض ${rows.length} من ${catalog.length}`;
-    $("#catList").innerHTML=rows.map(x=>`<article class="row"><div><span class="tag">${esc(x.category)}</span><h4>${esc(x.name)}</h4>
-      <p>${x.branch==="mohandessin"?"فرعا المهندسين":branchName(x.branch)}${x.note?` • ${esc(x.note)}`:""}</p></div><div class="price">${money(x.price)}</div></article>`).join("");
+    $("#catList").innerHTML=rows.length?rows.map(x=>`<article class="row record-card"><div><span class="tag">${esc(x.category)}</span><h4>${esc(x.name)}</h4>
+      <p>${x.branch==="mohandessin"?"فرعا المهندسين":branchName(x.branch)}${x.note?` • ${esc(x.note)}`:""}</p></div>
+      <div class="record-side"><div class="price">${money(x.price)}</div><div class="row-actions"><button class="primary small" data-cat-book="${x.id}">حجز</button><button class="ghost small" data-cat-sale="${x.id}">بيع</button><button class="ghost small" data-cat-client="${x.id}">عميل</button></div></div></article>`).join(""):'<div class="empty guided"><h3>لا خدمة مطابقة</h3><p>غيّر البحث أو القسم أو الفرع.</p></div>';
+    const branchFor=x=>x.branch==="nasr"?"nasr":x.branch==="mohandessin"?"tersana":"tersana";
+    $$("[data-cat-book]").forEach(b=>b.onclick=()=>{const x=catalog.find(i=>i.id===b.dataset.catBook);openRecord("bookings",null,{service:x.name,branch:branchFor(x),amount:x.price,booking_date:today()});});
+    $$("[data-cat-sale]").forEach(b=>b.onclick=()=>{const x=catalog.find(i=>i.id===b.dataset.catSale);openRecord("invoices",null,{service:x.name,branch:branchFor(x),subtotal:x.price,total:x.price,paid:x.price,status:"مدفوعة"});});
+    $$("[data-cat-client]").forEach(b=>b.onclick=()=>{const x=catalog.find(i=>i.id===b.dataset.catClient);openRecord("clients",null,{service:x.name,branch:branchFor(x),status:"استفسار",follow_up:today()});});
   };
   ["catSearch","catFilter","branchFilter"].forEach(id=>$("#"+id).oninput=draw); draw();
 }
 function branchView(){
   $("#content").innerHTML=hero("الفروع الثلاثة","الساونا والجاكوزي في فرعي المهندسين فقط.")
    +`<div class="grid two">${branches.map(b=>`<article class="card"><h3>${esc(b.name)}</h3><p>${esc(b.address)}</p>
-   <p><strong>الهاتف:</strong> <span dir="ltr">${esc(b.phone)}</span></p><p><span class="tag">${esc(b.facilities)}</span></p></article>`).join("")}</div>
+   <p><strong>الهاتف:</strong> <span dir="ltr">${esc(b.phone)}</span></p><p><span class="tag">${esc(b.facilities)}</span></p><div class="row-actions"><a class="ghost small action-link" href="tel:${b.phone}">اتصال</a><a class="ghost small action-link" target="_blank" rel="noopener" href="${waLink(b.phone)}">واتساب</a><a class="ghost small action-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("معتصم صالون "+b.address)}">الاتجاهات</a><button class="primary small" data-branch-booking="${b.id}">حجز هنا</button></div></article>`).join("")}</div>
    <h3 style="margin:22px 0 10px">الأرقام الرسمية وخط أساس الصفحات</h3><div class="grid two">
    <article class="card"><h3>واتساب كل خدمة</h3><p>الصالون: <span dir="ltr">01037869494</span><br>الشبكية: <span dir="ltr">01142888936</span><br>SMP: <span dir="ltr">01126192929</span></p><p class="muted">رقم واحد لكل خدمة حتى لا يتلخبط العميل.</p></article>
    <article class="card"><h3>آخر 30 يومًا قبل النظام</h3><p>الصالون: 67,391 مشاهدة و382 محادثة و983 متابعًا.<br>الشبكية: 84,596 مشاهدة و412 محادثة و17,445 متابعًا.<br>SMP: 43,803 مشاهدة و282 محادثة و2,030 متابعًا.</p><p><strong>الإجمالي: 195,790 مشاهدة و1,076 محادثة.</strong></p></article>
    <article class="card"><h3>أسماء الصفحات المعتمدة</h3><p>معتصم | تركيب الشبكية الفرنسية للرجال<br>معتصم صالون- Moatasim salon<br>معتصم SMP | صبغ مجهري لفروة الرأس<br>إنستجرام وتيك توك: حساب واحد للخدمات الثلاث بتنظيم واضح.</p></article>
    <article class="card"><h3>قواعد لا تتغير</h3><p>لا وعود «علاج الصلع» أو «حل نهائي» أو «للأبد». المحتوى القديم لا يتغير. سعر السيرفيس الداخلي لا يظهر في المحتوى. الإعلانات مؤجلة حتى قرار صريح.</p></article></div>`;
+  $$("[data-branch-booking]").forEach(b=>b.onclick=()=>openRecord("bookings",null,{branch:b.dataset.branchBooking,booking_date:today()}));
 }
 function finance(){
   if(!canFinance()) return records("finance");
   const t=totals();
-  $("#content").innerHTML=hero("المالية والربح","الصافي محسوب فقط من الإيرادات والمصروفات وصرف الإعلانات المدخلة فعليًا.")
-   +`<div class="grid cards">${metric("الإيراد",money(t.revenue))}${metric("المصروفات",money(t.expenses))}${metric("الإعلانات",money(t.adSpend))}${metric("الصافي",money(t.profit))}</div><div style="height:14px"></div><div id="financeRecords"></div>`;
-  const summary=$("#content").innerHTML; records("finance"); $("#content").insertAdjacentHTML("afterbegin",summary);
+  records("finance",{label:"المالية والربح",subtitle:"قيود قابلة للبحث والفلترة والتصدير، والصافي من البيانات الفعلية فقط.",before:`<div class="grid cards" style="margin-bottom:14px">${metric("الإيراد",money(t.revenue))}${metric("المصروفات",money(t.expenses))}${metric("الإعلانات",money(t.adSpend))}${metric("الصافي",money(t.profit))}</div>`});
 }
 function reports(){
-  const t=totals();
-  const text=`تقرير معتصم الداخلي\nالأساس: ${baseline.views.toLocaleString("ar-EG")} مشاهدة و${baseline.conversations.toLocaleString("ar-EG")} محادثة (${baseline.label})\nالعملاء المسجلون: ${state.clients.length}\nالحجوزات: ${state.bookings.length}\nالإيراد المسجل: ${money(t.revenue)}\nالمصروفات: ${money(t.expenses)}\nصرف الإعلانات: ${money(t.adSpend)}\nالصافي التقديري: ${money(t.profit)}`;
-  const byBranch=branches.map(b=>{const rev=state.bookings.filter(x=>x.branch===b.id&&x.status==="تمت الخدمة").reduce((a,x)=>a+Number(x.paid||0),0)+state.finance.filter(x=>x.branch===b.id&&x.kind==="إيراد").reduce((a,x)=>a+Number(x.amount||0),0);const exp=state.finance.filter(x=>x.branch===b.id&&x.kind==="مصروف").reduce((a,x)=>a+Number(x.amount||0),0)+state.ads.filter(x=>x.branch===b.id).reduce((a,x)=>a+Number(x.spend||0),0);return [b.name,rev,exp,rev-exp];});
-  const day=new Date().getDate(), days=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate();
-  const forecast=day?Math.round(t.revenue/day*days):0;
-  const risks=decisions();
-  $("#content").innerHTML=hero("التقارير والمقارنات","ملخص من البيانات الفعلية فقط، مع توقع موسوم وتنبيه خطر بأسبابه.")
-   +`<div class="grid cards">${metric("توقع إيراد نهاية الشهر",money(forecast),"تقدير من معدل الإدخال الحالي فقط")}${metric("تكلفة المحادثة",state.ads.reduce((a,x)=>a+Number(x.conversations||0),0)?money(t.adSpend/state.ads.reduce((a,x)=>a+Number(x.conversations||0),0)):"لا بيانات","صرف الإعلانات ÷ المحادثات")}${metric("تحويل المحادثة لحجز",state.ads.reduce((a,x)=>a+Number(x.conversations||0),0)?Math.round(100*state.ads.reduce((a,x)=>a+Number(x.bookings_count||0),0)/state.ads.reduce((a,x)=>a+Number(x.conversations||0),0))+"%":"لا بيانات","من الحملات المدخلة")}${metric("حجوزات لم تحضر",state.bookings.filter(x=>x.status==="لم يحضر").length,"تحتاج تأكيدًا قبل الموعد")}</div>
-   <article class="card" style="margin:14px 0"><h3>مقارنة الفروع</h3><table><tr><th>الفرع</th><th>إيراد</th><th>مصروف وإعلان</th><th>صافي</th></tr>${byBranch.map(r=>`<tr><td>${esc(r[0])}</td><td>${money(r[1])}</td><td>${money(r[2])}</td><td>${money(r[3])}</td></tr>`).join("")}</table></article>
-   <article class="card" style="margin:14px 0"><h3>تنبيهات الخطر وأهم القرارات</h3><ul>${risks.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></article>`
-   +`<article class="card"><h3>ملخص التشغيل</h3><textarea id="reportText" readonly>${esc(text)}</textarea>
-   <div class="toolbar" style="margin-top:12px"><button class="primary" id="copyReport">نسخ التقرير</button>
-   <button class="ghost" id="exportJson">تصدير نسخة JSON</button><button class="ghost" onclick="window.print()">طباعة</button></div></article>`;
+  const t=totals(), period=ui.reportPeriod;
+  const days=period==="today"?0:period==="week"?6:period==="month"?29:99999;
+  const within=r=>{const d=dateOf(r);return period==="all"||(d&&(new Date(today())-new Date(d))/864e5>=0&&(new Date(today())-new Date(d))/864e5<=days);};
+  const bks=state.bookings.filter(within), fins=state.finance.filter(within), ads=state.ads.filter(within);
+  const revenue=fins.filter(x=>x.kind==="إيراد").reduce((a,x)=>a+Number(x.amount||0),0)+bks.filter(x=>x.status==="تمت الخدمة").reduce((a,x)=>a+Number(x.paid||0),0);
+  const expenses=fins.filter(x=>x.kind==="مصروف").reduce((a,x)=>a+Number(x.amount||0),0), adSpend=ads.reduce((a,x)=>a+Number(x.spend||0),0);
+  const label={today:"اليوم",week:"آخر 7 أيام",month:"آخر 30 يومًا",all:"كل الفترة"}[period];
+  const text=`تقرير معتصم الداخلي — ${label}\nالحجوزات: ${bks.length} (${bks.filter(x=>x.status==="تمت الخدمة").length} منجزة)\nالإيراد المسجل: ${money(revenue)}\nالمصروفات: ${money(expenses)}\nصرف الإعلانات: ${money(adSpend)}\nالصافي التقديري: ${money(revenue-expenses-adSpend)}\nخط الأساس: ${baseline.views.toLocaleString("ar-EG")} مشاهدة و${baseline.conversations.toLocaleString("ar-EG")} محادثة (${baseline.label})`;
+  const byBranch=branches.map(b=>{const rev=bks.filter(x=>x.branch===b.id&&x.status==="تمت الخدمة").reduce((a,x)=>a+Number(x.paid||0),0)+fins.filter(x=>x.branch===b.id&&x.kind==="إيراد").reduce((a,x)=>a+Number(x.amount||0),0);const exp=fins.filter(x=>x.branch===b.id&&x.kind==="مصروف").reduce((a,x)=>a+Number(x.amount||0),0)+ads.filter(x=>x.branch===b.id).reduce((a,x)=>a+Number(x.spend||0),0);return [b.name,rev,exp,rev-exp];});
+  const day=new Date().getDate(), mdays=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate(), forecast=day?Math.round(t.revenue/day*mdays):0;
+  const conv=ads.reduce((a,x)=>a+Number(x.conversations||0),0);
+  $("#content").innerHTML=hero("التقارير والمقارنات","اختر الفترة، راجع الفروع والمخاطر، ثم انسخ أو اطبع أو صدّر.")
+   +`<div class="segmented">${[["today","اليوم"],["week","7 أيام"],["month","30 يومًا"],["all","الكل"]].map(([v,l])=>`<button data-period="${v}" class="${period===v?"active":""}">${l}</button>`).join("")}</div>
+   <div class="grid cards">${metric("إيراد الفترة",money(revenue),label)}${metric("صافي الفترة",money(revenue-expenses-adSpend),"بعد المصروف والإعلان")}${metric("حجوزات الفترة",bks.length,`${bks.filter(x=>x.status==="تمت الخدمة").length} منجزة`)}${metric("تكلفة المحادثة",conv?money(adSpend/conv):"لا بيانات",`${conv} محادثة من الحملات`)}</div>
+   <div class="grid two" style="margin-top:14px"><article class="card"><h3>مقارنة الفروع — ${label}</h3><div class="table-wrap"><table><tr><th>الفرع</th><th>إيراد</th><th>مصروف وإعلان</th><th>صافي</th></tr>${byBranch.map(r=>`<tr><td>${esc(r[0])}</td><td>${money(r[1])}</td><td>${money(r[2])}</td><td>${money(r[3])}</td></tr>`).join("")}</table></div></article>
+   <article class="card"><h3>تنبيهات الخطر وأهم القرارات</h3><ul>${decisions().map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p class="muted">توقع إيراد نهاية الشهر: <strong>${money(forecast)}</strong> — تقدير من معدل الإدخال الحالي وليس وعدًا.</p></article></div>
+   <article class="card" style="margin-top:14px"><h3>ملخص جاهز للإرسال</h3><textarea id="reportText" readonly>${esc(text)}</textarea>
+   <div class="toolbar" style="margin-top:12px"><button class="primary" id="copyReport">نسخ التقرير</button><button class="ghost" id="printReport">طباعة التقرير</button>
+   <button class="ghost" id="exportCsv">تصدير حجوزات CSV</button><button class="ghost" id="exportJson">نسخة احتياطية JSON</button></div></article>`;
+  $$("[data-period]").forEach(b=>b.onclick=()=>{ui.reportPeriod=b.dataset.period;reports();});
   $("#copyReport").onclick=async()=>{await navigator.clipboard.writeText(text);toast("تم نسخ التقرير");};
-  $("#exportJson").onclick=()=>{
-    const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),baseline,catalog,branches,...state},null,2)],{type:"application/json"});
-    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="motasem-backup.json";a.click();URL.revokeObjectURL(a.href);
-  };
+  $("#printReport").onclick=()=>printDoc(`تقرير التشغيل — ${label}`,`<pre style="white-space:pre-wrap;font:inherit">${esc(text)}</pre><table><tr><th>الفرع</th><th>إيراد</th><th>مصروف وإعلان</th><th>صافي</th></tr>${byBranch.map(r=>`<tr><td>${esc(r[0])}</td><td>${money(r[1])}</td><td>${money(r[2])}</td><td>${money(r[3])}</td></tr>`).join("")}</table>`);
+  $("#exportCsv").onclick=()=>bks.length?download(`motasem-bookings-${today()}.csv`,csvOf(bks),"text/csv;charset=utf-8"):toast("لا حجوزات في الفترة");
+  $("#exportJson").onclick=exportBackup;
 }
 function settings(){
   $("#content").innerHTML=hero("الإعدادات والصلاحيات","المالك يدير كل شيء، المدير يدير التشغيل والمالية، والموظف يسجل ويتابع دون حذف أو مالية.")
@@ -330,7 +430,11 @@ function settings(){
     <article class="card"><h3>الصلاحيات</h3><table><tr><th>الدور</th><th>المتاح</th></tr>
     <tr><td>مالك</td><td>كل شيء</td></tr><tr><td>مدير</td><td>تشغيل ومالية وتقارير</td></tr><tr><td>موظف</td><td>تسجيل ومتابعة يومية</td></tr></table></article>
     <article class="card"><h3>بيانات الأساس</h3><p>${baseline.views.toLocaleString("ar-EG")} مشاهدة و${baseline.conversations.toLocaleString("ar-EG")} محادثة في ${baseline.label}.</p></article>
+    <article class="card"><h3>نسخ احتياطي وتصدير</h3><p class="muted">نزّل نسخة JSON كاملة أو اطبع ملخص النظام. آخر مزامنة: ${lastSync?lastSync.toLocaleString("ar-EG"):"غير متاحة"}.</p><div class="row-actions"><button class="primary small" id="backupBtn">تنزيل نسخة احتياطية</button><button class="ghost small" id="printSettings">طباعة ملخص</button><button class="ghost small" id="installSettings">تثبيت التطبيق</button></div></article>
    </div>`;
+  $("#backupBtn").onclick=exportBackup;
+  $("#printSettings").onclick=()=>printDoc("ملخص نظام إدارة معتصم",`<p>الأقسام: ${sections.length}</p><p>الكتالوج: ${catalog.length} خدمة وباقة</p><p>العملاء: ${state.clients.length} • الحجوزات: ${state.bookings.length} • الفواتير: ${state.invoices.length}</p>`);
+  $("#installSettings").onclick=()=>doInstall();
 }
 function decisions(){
   const out=[];
@@ -353,9 +457,10 @@ function operations(){
   $("#content").innerHTML=hero("نقطة البيع والفواتير وإقفال الوردية","بيع سريع من الكتالوج، فاتورة برقم ثابت، وإقفال بمعدود ومتوقع وفرق واضح.")
    +`<div class="grid cards">${metric("فواتير",state.invoices.length)}${metric("محصل الفواتير",money(state.invoices.filter(x=>x.status!=="ملغية").reduce((a,x)=>a+Number(x.paid||0),0)))}${metric("إقفالات وردية",state.shift_closings.length)}${metric("طلبات حجز",state.booking_requests.length)}</div>
    <div class="toolbar" style="margin-top:14px"><button class="primary" data-add="invoices">بيع / فاتورة جديدة</button><button class="ghost" data-add="shift_closings">إقفال وردية</button><button class="ghost" data-add="booking_requests">طلب حجز</button></div>
-   <div class="grid two"><article class="card"><h3>أحدث الفواتير</h3>${state.invoices.slice(0,8).map(x=>`<p><strong>${esc(x.invoice_no||"فاتورة")}</strong> — ${esc(x.client_name)} • ${money(x.paid)} / ${money(x.total)}</p>`).join("")||'<p class="muted">لا فواتير بعد.</p>'}</article>
+   <div class="grid two"><article class="card"><h3>أحدث الفواتير</h3>${state.invoices.slice(0,8).map(x=>`<div class="invoice-line"><span><strong>${esc(x.invoice_no||"فاتورة")}</strong> — ${esc(x.client_name)}<small>${esc(x.service||"")} • ${money(x.paid)} / ${money(x.total)}</small></span><button class="ghost small" data-print-invoice="${x.id}">طباعة</button></div>`).join("")||'<p class="muted">لا فواتير بعد.</p>'}</article>
    <article class="card"><h3>أحدث إقفالات الوردية</h3>${state.shift_closings.slice(0,8).map(x=>`<p>${esc(branchName(x.branch))} • ${esc(x.closing_date||"")} • فرق ${money(Number(x.counted_cash||0)+Number(x.counted_transfer||0)-Number(x.expected_cash||0)-Number(x.expected_transfer||0))}</p>`).join("")||'<p class="muted">لا إقفالات بعد.</p>'}</article></div>`;
   bindAdds();
+  $$("[data-print-invoice]").forEach(b=>b.onclick=()=>printInvoice(state.invoices.find(x=>x.id===b.dataset.printInvoice)));
 }
 function contentView(){
   records("content");
@@ -408,9 +513,10 @@ function automation(){
    <div class="grid two">
    <article class="card"><h3>تدفقات مقترحة للعرض</h3><ol><li>ليد واتساب جديد ← تسجيل عميل ومهمة متابعة وتنبيه مدير.</li><li>حجز جديد ← تأكيد وتذكير قبل الموعد ومتابعة بعد الخدمة.</li><li>تقرير يومي ← حجوزات وإيراد وصرف وأهم 3 قرارات.</li></ol><p class="tag">تجريبي — لا ربط حقيقي</p></article>
    <article class="card"><h3>نتيجة المحاكاة</h3><div id="simOut"><p class="muted">اضغط تشغيل المحاكاة لعرض الخطوات دون حفظ أو إرسال.</p></div></article></div>
-   <h3 style="margin:20px 0 10px">القواعد الداخلية</h3><div class="list">${state.automation_rules.length?state.automation_rules.map(r=>`<article class="row"><div><h4>${esc(r.name)}</h4><p>${esc(r.trigger_event||"")} ← ${esc(r.action_type||"")} • مفعلة: ${esc(r.active||"نعم")}</p></div></article>`).join(""):'<div class="empty">لا قواعد بعد.</div>'}</div>`;
-  bindAdds();
+   <h3 style="margin:20px 0 10px">القواعد الداخلية</h3>`;
+  const intro=$("#content").innerHTML; records("automation_rules",{before:intro,noHero:true,label:"قواعد الأتمتة"});
   $("#runSim").onclick=()=>{$("#simOut").innerHTML="<ol><li>استلام ليد تجريبي</li><li>إنشاء سجل عميل ومهمة متابعة</li><li>تجهيز رسالة واتساب يدوية</li><li>تنبيه المدير داخل النظام</li></ol><p class='tag'>محاكاة فقط — لم يُرسل شيء</p>";};
+  bindAdds();
 }
 function setup(){
   const items=[
@@ -442,27 +548,44 @@ function help(){
 }
 
 function more(){
-  $("#content").innerHTML=hero("كل الأقسام","اختر القسم المطلوب، وزر الرجوع في الأعلى يرجعك لمكانك.")
-   +`<div class="grid two">${sections.map(([id,icon,label,sub])=>`<button class="card" data-more="${id}" style="text-align:right"><h3>${icon} ${label}</h3><p class="muted">${sub}</p></button>`).join("")}</div>`;
+  const groups=[["التشغيل اليومي",["dashboard","clients","booking_requests","bookings","reminders"]],["البيع والمال",["catalog","operations","finance","ads","reports"]],["المحتوى والبراند",["content","photos","branches","brand","automation"]],["الإدارة",["inventory","staff","setup","help","settings"]]];
+  $("#content").innerHTML=hero("كل الأقسام","ابحث أو اختر مجموعة؛ التنقل السفلي للمهام اليومية، وهذه الخريطة لباقي النظام.")
+   +`<div class="toolbar"><input id="moreSearch" type="search" placeholder="ابحث عن قسم…"></div><div id="moreGroups">${groups.map(([g,ids])=>`<h3 class="group-title">${g}</h3><div class="grid two">${ids.map(id=>{const [sid,icon,label,sub]=sections.find(x=>x[0]===id);return `<button class="card section-card" data-more="${sid}" data-search="${label} ${sub}"><span class="section-icon">${icon}</span><span><strong>${label}</strong><small>${sub}</small></span><em>‹</em></button>`;}).join("")}</div>`).join("")}</div>`;
   $$("[data-more]").forEach(b=>b.onclick=()=>navigate(b.dataset.more));
+  $("#moreSearch").oninput=e=>{const q=e.target.value.trim();$$("[data-more]").forEach(b=>b.classList.toggle("hidden",q&&!b.dataset.search.includes(q)));};
 }
 function bindAdds(){ $$("[data-add]").forEach(b=>b.onclick=()=>openRecord(b.dataset.add)); }
 function fieldHtml([key,label,type,required],value=""){
-  if(type==="branch") return `<label>${label}<select name="${key}">${branches.map(b=>`<option value="${b.id}" ${value===b.id?"selected":""}>${b.name}</option>`).join("")}</select></label>`;
-  if(type==="service") return `<label>${label}<input name="${key}" list="serviceList" value="${esc(value)}"><datalist id="serviceList">${catalog.map(x=>`<option value="${esc(x.name)}">`).join("")}</datalist></label>`;
-  if(type.startsWith("select:")) return `<label>${label}<select name="${key}">${type.slice(7).split(",").map(o=>`<option ${value===o?"selected":""}>${o}</option>`).join("")}</select></label>`;
-  if(type==="textarea") return `<label>${label}<textarea name="${key}">${esc(value)}</textarea></label>`;
-  return `<label>${label}<input name="${key}" type="${type}" value="${esc(value)}" ${required?"required":""} ${type==="number"?'min="0" step="any"':""}></label>`;
+  const req=required?' <span class="required">*</span>':"";
+  if(type==="branch") return `<label>${label}${req}<select name="${key}">${branches.map(b=>`<option value="${b.id}" ${value===b.id?"selected":""}>${b.name}</option>`).join("")}</select></label>`;
+  if(type==="service"){const cats=[...new Set(catalog.map(x=>x.category))];return `<label>${label}${req}<select name="${key}"><option value="">اختر من الكتالوج…</option>${value&&!catalog.some(x=>x.name===value)?`<option selected>${esc(value)}</option>`:""}${cats.map(c=>`<optgroup label="${esc(c)}">${catalog.filter(x=>x.category===c).map(x=>`<option value="${esc(x.name)}" data-price="${x.price}" data-branch="${x.branch}" ${value===x.name?"selected":""}>${esc(x.name)} — ${money(x.price)}</option>`).join("")}</optgroup>`).join("")}</select><small class="field-hint">اختيار الخدمة يملأ السعر والفرع المناسب تلقائيًا.</small></label>`;}
+  if(type.startsWith("select:")) return `<label>${label}${req}<select name="${key}">${type.slice(7).split(",").map(o=>`<option ${value===o?"selected":""}>${o}</option>`).join("")}</select></label>`;
+  if(type==="textarea") return `<label class="full-field">${label}${req}<textarea name="${key}">${esc(value)}</textarea></label>`;
+  const mode=type==="number"?'inputmode="decimal"':type==="tel"?'inputmode="tel" autocomplete="tel"':"";
+  return `<label>${label}${req}<input name="${key}" type="${type}" value="${esc(value)}" ${required?"required":""} ${type==="number"?'min="0" step="any"':""} ${mode}></label>`;
 }
-function openRecord(table,row=null){
+function openRecord(table,row=null,defaults={}){
   if(!canWrite()) return toast("صلاحيتك لا تسمح بالإدخال");
   const dialog=$("#recordDialog"), form=$("#recordForm");
   $("#dialogTitle").textContent=(row?"تعديل ":"إضافة ")+((sections.find(s=>s[0]===table)||[])[2]||table);
-  $("#dialogFields").innerHTML=fields[table].map(f=>fieldHtml(f,row?.[f[0]] ?? (f[0].includes("date")?today():""))).join("");
-  const serviceInput=form.elements.service, amountInput=form.elements.amount;
-  if(serviceInput && amountInput) serviceInput.onchange=()=>{
-    const item=catalog.find(x=>x.name===serviceInput.value); if(item && !amountInput.value) amountInput.value=item.price;
+  $("#dialogFields").innerHTML=`<div class="form-grid">${fields[table].map(f=>fieldHtml(f,row?.[f[0]] ?? defaults[f[0]] ?? (f[0].includes("date")?today():""))).join("")}</div><p id="formHint" class="form-hint"></p>`;
+  const serviceInput=form.elements.service;
+  const applyService=()=>{
+    const item=catalog.find(x=>x.name===serviceInput?.value); if(!item)return;
+    if(form.elements.amount&&!row)form.elements.amount.value=item.price;
+    if(form.elements.subtotal&&!row){form.elements.subtotal.value=item.price;form.elements.total.value=Math.max(0,item.price-Number(form.elements.discount?.value||0));if(!form.elements.paid.value)form.elements.paid.value=form.elements.total.value;}
+    if(form.elements.branch&&item.branch!=="all")form.elements.branch.value=item.branch==="mohandessin"?"tersana":item.branch;
+    updateHint();
   };
+  const updateHint=()=>{
+    const hint=$("#formHint"); if(!hint)return;
+    if(table==="bookings")hint.textContent=`المتبقي: ${money(Number(form.elements.amount?.value||0)-Number(form.elements.paid?.value||0))}`;
+    else if(table==="invoices"){const total=Math.max(0,Number(form.elements.subtotal?.value||0)-Number(form.elements.discount?.value||0));form.elements.total.value=total;hint.textContent=`الإجمالي ${money(total)} • المتبقي ${money(total-Number(form.elements.paid?.value||0))}`;}
+    else if(table==="shift_closings")hint.textContent=`فرق الإقفال: ${money(Number(form.elements.counted_cash?.value||0)+Number(form.elements.counted_transfer?.value||0)-Number(form.elements.expected_cash?.value||0)-Number(form.elements.expected_transfer?.value||0))}`;
+    else hint.textContent="الحقول بعلامة * مطلوبة. راجع الرقم والفرع قبل الحفظ.";
+  };
+  if(serviceInput)serviceInput.onchange=applyService;
+  $$("input,select",form).forEach(el=>el.addEventListener("input",updateHint)); updateHint();
   form.onsubmit=async(event)=>{
     if(event.submitter?.value==="cancel") return;
     event.preventDefault();
