@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B2A22">
+  <meta name="description" content="نظام إدارة معتصم الداخلي">
+  <title>نظام إدارة معتصم الداخلي</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+  <div id="loginView" class="login-shell">
+    <section class="login-card">
+      <img src="icons/icon.svg" alt="معتصم" class="logo">
+      <p class="eyebrow">نظام داخلي للمالك والمدير</p>
+      <h1>نظام إدارة معتصم</h1>
+      <p class="muted">شكلك يرجع، من غير ما حد يلاحظ</p>
+      <div id="modeBadge" class="mode-badge"></div>
+      <form id="loginForm">
+        <label>البريد الإلكتروني<input id="email" type="email" autocomplete="email" placeholder="name@example.com"></label>
+        <label>كلمة المرور<input id="password" type="password" autocomplete="current-password" placeholder="••••••••"></label>
+        <button class="primary wide" type="submit">دخول</button>
+      </form>
+      <button id="demoLogin" class="ghost wide" type="button">دخول الوضع التجريبي المحلي</button>
+      <p class="tiny">الوضع التجريبي يحفظ على هذا الجهاز فقط ولا يرسل بيانات لأي جهة.</p>
+      <p id="loginError" class="error" role="alert"></p>
+    </section>
+  </div>
+
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand"><img src="icons/icon.svg" alt=""><div><strong>معتصم</strong><span>الإدارة الداخلية</span></div></div>
+      <nav id="sideNav"></nav>
+      <button id="logoutSide" class="ghost">تسجيل الخروج</button>
+    </aside>
+    <main>
+      <header class="topbar">
+        <button id="backBtn" class="icon-btn" aria-label="رجوع">←</button>
+        <div><h2 id="pageTitle">لوحة اليوم</h2><p id="pageSubtitle"></p></div>
+        <button id="installBtn" class="primary small hidden">تثبيت التطبيق</button>
+      </header>
+      <div id="demoBanner" class="demo-banner hidden">وضع تجريبي محلي — البيانات على هذا الجهاز فقط، وليست مرتبطة بـ Supabase بعد.</div>
+      <section id="content"></section>
+    </main>
+    <nav id="bottomNav" class="bottom-nav"></nav>
+  </div>
+
+  <dialog id="recordDialog">
+    <form method="dialog" id="recordForm">
+      <div class="dialog-head"><h3 id="dialogTitle"></h3><button value="cancel" class="icon-btn" aria-label="إغلاق">×</button></div>
+      <div id="dialogFields"></div>
+      <div class="dialog-actions"><button value="cancel" class="ghost">إلغاء</button><button id="saveRecord" value="default" class="primary">حفظ</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
