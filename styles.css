@@ -33,3 +33,32 @@ table{width:100%;border-collapse:collapse;background:white;border-radius:16px;ov
 .bottom-nav{display:none}main{padding-bottom:30px}.cards{grid-template-columns:repeat(4,minmax(0,1fr))}.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
 ol,ul{padding-inline-start:22px}.card ol,.card ul{margin:8px 0}.toolbar .primary,.toolbar .ghost{flex:0 1 auto}
 @media(max-width:640px){.cards{grid-template-columns:1fr 1fr}.metric{font-size:1.35rem}.row{flex-direction:column}.price{white-space:normal}table{display:block;overflow-x:auto}}
+
+/* تثبيت وموبايل وبحث وإضافة سريعة */
+.topbar{padding-top:calc(14px + env(safe-area-inset-top))}
+.top-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto;flex-wrap:wrap;justify-content:flex-end}
+.top-actions .icon-btn{width:40px;height:40px;font-size:1.05rem;background:#ffffff18;color:var(--cream);border-color:#ffffff33}
+.sync-status{font-size:.8rem;font-weight:800;color:#bfe8cf;white-space:nowrap}
+.sync-status.offline{color:#ffb4a8}
+.install-card{margin-top:16px;background:#eaf3ee;border:1px solid #cfe3d6;border-radius:18px;padding:16px;text-align:right}
+.install-card strong{color:var(--green)}
+.install-card p{color:var(--muted);margin:6px 0 4px}
+.install-steps{line-height:2;padding-inline-start:20px}
+.dialog-body{padding:20px}
+.quick-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.quick-grid .card{display:grid;gap:6px;place-items:center;font-size:1.5rem;padding:18px 10px;color:var(--green);cursor:pointer}
+.quick-grid .card strong{font-size:1rem}
+.alerts-card{margin-top:14px}
+.alert-row{width:100%;text-align:right;cursor:pointer;font:inherit}
+#globalSearch{font-size:1.05rem;padding:15px}
+button.row{width:100%}
+@media(max-width:640px){
+  .topbar{gap:8px;padding-inline:12px}
+  .topbar h2{font-size:1.05rem}.topbar p{display:none}
+  #installBtn{padding:9px 10px;font-size:.85rem}
+  .sync-status{display:none}
+  .quick-grid{grid-template-columns:repeat(2,1fr)}
+  #content{padding:12px}
+  .card{padding:14px}
+  .bottom-nav button{padding:10px 2px}
+}

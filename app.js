@@ -132,14 +132,19 @@ function canWrite(){ return demo || ["owner","manager","employee"].includes(prof
 function canDelete(){ return demo || ["owner","manager"].includes(profile?.role); }
 function canFinance(){ return demo || ["owner","manager"].includes(profile?.role); }
 
+let lastSync=null;
+function setSync(text,ok=true){ const el=$("#syncStatus"); if(el){el.textContent=text; el.classList.toggle("offline",!ok); el.title=text;} }
 async function loadRemote(){
-  if (!supabase) return;
+  if (!supabase) { setSync(demo?"● محلي":"● غير مرتبط",true); return; }
+  setSync(navigator.onLine?"⟳ مزامنة…":"● دون اتصال",navigator.onLine);
   window.__missingTables=[];
   for (const table of tables) {
     const {data,error} = await supabase.from(table).select("*").order("created_at",{ascending:false});
     if (error) { window.__missingTables.push(table); state[table]=state[table]||[]; continue; }
     state[table] = data || [];
   }
+  lastSync=new Date();
+  setSync(navigator.onLine?"● متصل ومُزامن":"● دون اتصال",navigator.onLine);
 }
 async function enterApp(){
   $("#loginView").classList.add("hidden"); $("#appView").classList.remove("hidden");
@@ -197,8 +202,30 @@ function dashboard(){
       <button class="primary" data-add="clients">عميل جديد</button> <button class="ghost" data-add="bookings">حجز جديد</button></article>
       <article class="card"><h3>أهم 3 قرارات اليوم</h3><ol>${decisions().map(x=>`<li>${esc(x)}</li>`).join("")}</ol></article>
       <article class="card"><h3>حالة الربط</h3><p>${demo?"وضع تجريبي محلي. املأ config.js وشغّل schema.sql للربط الحي.":"مرتبط بـ Supabase، والبيانات محفوظة في قاعدة البيانات."}</p></article>
+    </div>
+    <article class="card alerts-card"><h3>🔔 تنبيهات اليوم</h3>${todayAlerts().length?`<div class="list">${todayAlerts().map(a=>`<button class="row alert-row" data-go="${a.go}"><div><h4>${esc(a.title)}</h4><p>${esc(a.note)}</p></div><span class="tag">${esc(a.tag)}</span></button>`).join("")}</div>`:'<p class="muted">لا تنبيهات مستحقة اليوم من البيانات المدخلة.</p>'}</article>
+    <div class="quick-grid" style="margin-top:14px">
+      <button class="card" data-add="clients">👥<strong>عميل جديد</strong></button>
+      <button class="card" data-add="bookings">📅<strong>حجز جديد</strong></button>
+      <button class="card" data-add="invoices">🧾<strong>بيع / فاتورة</strong></button>
+      <button class="card" data-go="reports">📊<strong>تقارير اليوم</strong></button>
     </div>`;
   bindAdds();
+  $$("[data-go]").forEach(b=>b.onclick=()=>navigate(b.dataset.go));
+}
+function todayAlerts(){
+  const out=[], t=today();
+  state.bookings.filter(x=>x.booking_date===t && !["ملغي","تمت الخدمة"].includes(x.status)).slice(0,5)
+    .forEach(x=>out.push({title:`حجز اليوم: ${x.client_name||""}`,note:`${x.service||""} • ${x.booking_time||""} • ${branchName(x.branch)}`,tag:"حجز",go:"bookings"}));
+  state.clients.filter(x=>x.follow_up && x.follow_up<=t && !["حجز","تمت الخدمة"].includes(x.status)).slice(0,5)
+    .forEach(x=>out.push({title:`متابعة مستحقة: ${x.name||""}`,note:`${x.service||""} • ${x.phone||""}`,tag:"متابعة",go:"clients"}));
+  state.reminders.filter(x=>x.status==="مفتوح" && (!x.due_date || x.due_date<=t)).slice(0,5)
+    .forEach(x=>out.push({title:x.title||"تذكير",note:`${x.client_name||""} • ${x.due_date||""}`,tag:x.priority||"تذكير",go:"reminders"}));
+  state.inventory.filter(x=>Number(x.quantity||0)<=Number(x.alert_at||0)).slice(0,5)
+    .forEach(x=>out.push({title:`مخزون منخفض: ${x.name||""}`,note:`المتبقي ${x.quantity||0} ${x.unit||""} • ${branchName(x.branch)}`,tag:"مخزون",go:"inventory"}));
+  state.brand_records.filter(x=>x.expiry_date && x.expiry_date>=t && x.expiry_date<=new Date(Date.now()+30*864e5).toISOString().slice(0,10)).slice(0,5)
+    .forEach(x=>out.push({title:`ينتهي قريبًا: ${x.title||""}`,note:`تاريخ الانتهاء ${x.expiry_date}`,tag:"براند",go:"brand"}));
+  return out;
 }
 function summaryFor(table,row){
   if(table==="clients") return [row.name,`${row.service||"خدمة غير محددة"} • ${branchName(row.branch)} • ${row.status||"استفسار"}`,row.phone||""];
@@ -485,9 +512,89 @@ async function logout(){ if(supabase && !demo) await supabase.auth.signOut(); lo
 $("#logoutSide").onclick=logout;
 $("#backBtn").onclick=()=>{ const prev=historyStack.pop(); if(prev){current=prev;render();} else navigate("dashboard",false); };
 
+// ===== التثبيت كتطبيق + بحث شامل + إضافة سريعة + مزامنة =====
 let installPrompt=null;
-window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;$("#installBtn").classList.remove("hidden");});
-$("#installBtn").onclick=async()=>{ if(!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt=null; $("#installBtn").classList.add("hidden"); };
-if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("service-worker.js").catch(()=>{}));
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone=window.matchMedia("(display-mode: standalone)").matches || navigator.standalone===true;
+function installStepsHtml(){
+  if(isStandalone) return `<p>✅ النظام يعمل الآن كتطبيق مثبت على الشاشة الرئيسية.</p>`;
+  if(isIOS) return `<ol class="install-steps">
+    <li>افتح هذا الرابط في <strong>Safari</strong> (ليس داخل فيسبوك أو واتساب).</li>
+    <li>اضغط زر <strong>المشاركة ⤴</strong> أسفل الشاشة.</li>
+    <li>اختر <strong>«إضافة إلى الشاشة الرئيسية»</strong>.</li>
+    <li>اضغط <strong>«إضافة»</strong> — ستظهر أيقونة «معتصم» كتطبيق.</li></ol>
+    <p class="muted">ملحوظة: iPhone لا يعرض زر تثبيت تلقائي؛ هذه هي طريقة Apple الرسمية.</p>`;
+  return `<ol class="install-steps">
+    <li>اضغط <strong>«تثبيت الآن»</strong> إن ظهر أسفل.</li>
+    <li>أو من قائمة المتصفح ⋮ اختر <strong>«تثبيت التطبيق»</strong> أو <strong>«إضافة إلى الشاشة الرئيسية»</strong>.</li>
+    <li>أكد التثبيت، وستظهر أيقونة «معتصم» كتطبيق.</li></ol>`;
+}
+function openInstall(){
+  $("#installSteps").innerHTML=installStepsHtml();
+  $("#installNow").classList.toggle("hidden",!installPrompt);
+  $("#installDialog").showModal();
+}
+async function doInstall(){
+  if(installPrompt){ installPrompt.prompt(); const choice=await installPrompt.userChoice; installPrompt=null;
+    if(choice.outcome==="accepted") toast("تم بدء التثبيت ✅"); return; }
+  openInstall();
+}
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;});
+window.addEventListener("appinstalled",()=>{installPrompt=null;toast("تم تثبيت التطبيق ✅");const c=$("#installCard");if(c)c.classList.add("hidden");});
+["#installBtn","#installBtnLogin"].forEach(sel=>{const b=$(sel); if(b) b.onclick=doInstall;});
+$("#installNow").onclick=async()=>{ $("#installDialog").close(); await doInstall(); };
+if(isStandalone){ const c=$("#installCard"); if(c)c.classList.add("hidden"); }
+else if(!isIOS){ const h=$("#installHint"); if(h)h.textContent="اضغط «تثبيت التطبيق»، أو من قائمة المتصفح اختر «تثبيت التطبيق / إضافة إلى الشاشة الرئيسية»."; }
+$$("[data-close]").forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).close());
+
+// بحث شامل
+function globalSearch(q){
+  q=q.trim().toLowerCase(); const box=$("#searchResults");
+  if(q.length<2){box.innerHTML='<p class="muted">اكتب حرفين على الأقل…</p>';return;}
+  const hits=[];
+  sections.forEach(([id,icon,label,sub])=>{ if((label+" "+sub).toLowerCase().includes(q)) hits.push({title:`${icon} ${label}`,note:sub,go:id}); });
+  catalog.filter(x=>x.name.toLowerCase().includes(q)).slice(0,8).forEach(x=>hits.push({title:x.name,note:`${x.category} • ${money(x.price)}`,go:"catalog"}));
+  const tableSection={clients:"clients",bookings:"bookings",booking_requests:"booking_requests",ads:"ads",finance:"finance",content:"content",inventory:"inventory",staff:"staff",invoices:"operations",reminders:"reminders",brand_records:"brand"};
+  Object.entries(tableSection).forEach(([table,go])=>{
+    (state[table]||[]).filter(r=>JSON.stringify(r).toLowerCase().includes(q)).slice(0,6)
+      .forEach(r=>{const [t,n]=summaryFor(table,r);hits.push({title:t,note:n,go});});
+  });
+  box.innerHTML=hits.length?hits.slice(0,30).map((h,i)=>`<button class="row" data-hit="${i}" style="text-align:right"><div><h4>${esc(h.title)}</h4><p>${esc(h.note||"")}</p></div></button>`).join("")
+    :'<p class="muted">لا نتائج مطابقة في البيانات المدخلة.</p>';
+  $$("[data-hit]").forEach(b=>b.onclick=()=>{$("#searchDialog").close();navigate(hits[Number(b.dataset.hit)].go);});
+}
+$("#searchBtn").onclick=()=>{ $("#searchDialog").showModal(); $("#globalSearch").value=""; globalSearch(""); setTimeout(()=>$("#globalSearch").focus(),50); };
+$("#globalSearch").oninput=e=>globalSearch(e.target.value);
+// إضافة سريعة
+$("#quickBtn").onclick=()=>$("#quickDialog").showModal();
+$$("[data-quick]").forEach(b=>b.onclick=()=>{$("#quickDialog").close();openRecord(b.dataset.quick);});
+// تحديث البيانات وحالة الاتصال
+$("#refreshBtn").onclick=async()=>{ setSync("⟳ تحديث…"); await loadRemote(); render(); toast(demo?"تم التحديث من الجهاز":"تم تحديث البيانات ✅"); };
+window.addEventListener("online",()=>{setSync("● عاد الاتصال"); if(!demo && user) loadRemote().then(render);});
+window.addEventListener("offline",()=>setSync("● دون اتصال",false));
+setSync(navigator.onLine?(demo?"● محلي":"● متصل"):"● دون اتصال",navigator.onLine);
+// اختصارات لوحة المفاتيح
+document.addEventListener("keydown",e=>{
+  if(e.target.matches("input,textarea,select")) return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchBtn").click();}
+  else if(e.key==="/"&&!$("#appView").classList.contains("hidden")){e.preventDefault();$("#searchBtn").click();}
+  else if(e.key.toLowerCase()==="n"&&!$("#appView").classList.contains("hidden")) $("#quickBtn").click();
+  else if(e.key==="Escape") $$("dialog[open]").forEach(d=>d.close());
+});
+// فتح قسم من اختصار التطبيق #section
+const hashSection=location.hash.replace("#","");
+if(sections.some(s=>s[0]===hashSection)) current=hashSection;
+if("serviceWorker" in navigator) window.addEventListener("load",async()=>{
+  try{
+    const reg=await navigator.serviceWorker.register("service-worker.js");
+    reg.update();
+    reg.addEventListener("updatefound",()=>{
+      const worker=reg.installing;
+      if(worker) worker.addEventListener("statechange",()=>{
+        if(worker.state==="installed" && navigator.serviceWorker.controller) toast("وصل تحديث جديد — حدّث الصفحة مرة");
+      });
+    });
+  }catch{}
+});
 window.MOTASEM_APP={catalog,branches,baseline,sections};
 })();
